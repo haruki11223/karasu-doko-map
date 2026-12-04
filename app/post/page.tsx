@@ -259,8 +259,8 @@ export default function PostPage() {
 
             {notice && <p className={`submit-notice${noticeIsError ? " is-error" : ""}`} role={noticeIsError ? "alert" : "status"}>{notice}</p>}
             {!noticeIsError && notice.startsWith("投稿を保存しました") && <Link className="location-button" href="/">地図に戻る</Link>}
-            <button className="submit-button" type="submit" disabled={isSubmitting}>{isSubmitting ? "投稿を保存中…" : "投稿内容を確認"} <span aria-hidden="true">→</span></button>
-            <p className="privacy-note"><span aria-hidden="true">◇</span> 投稿地点は安全のため、おおまかな位置での表示を予定しています。</p>
+            <button className="submit-button" type="submit" disabled={isSubmitting}>{isSubmitting ? "投稿を保存中…" : "投稿する"} <span aria-hidden="true">→</span></button>
+            <p className="privacy-note"><span aria-hidden="true">◇</span> 位置情報は安全のため約100m単位に丸めて記録し、地図に表示します。</p>
           </form>
         </section>
         <footer className="page-footer">カラスどこマップ <span>·</span> 金沢市内の目撃情報共有プロジェクト</footer>
