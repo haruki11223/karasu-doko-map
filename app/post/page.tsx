@@ -5,6 +5,12 @@ import Link from "next/link";
 import { createPost } from "@/lib/posts";
 import { uploadPhoto } from "@/lib/photos";
 
+function getCurrentLocalDateTime() {
+  const now = new Date();
+  now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+  return now.toISOString().slice(0, 16);
+}
+
 export default function PostPage() {
   const [crowCount, setCrowCount] = useState("");
   const [observedAt, setObservedAt] = useState("");
@@ -198,10 +204,10 @@ export default function PostPage() {
                 <div className="count-control">
                   <button className="count-stepper" type="button" aria-label="羽数を1羽減らす" disabled={!crowCount || Number(crowCount) <= 1} onClick={() => setCrowCount(String(Math.max(1, Number(crowCount) - 1)))}>−</button>
                   <div className="count-input-wrap">
-                    <input id="crow-count" name="crow_count" type="number" min="1" max="9999" placeholder="例：5" value={crowCount} onChange={(event) => setCrowCount(event.target.value)} required />
+                    <input id="crow-count" name="crow_count" type="number" min="1" max="1000" placeholder="例：5" value={crowCount} onChange={(event) => setCrowCount(event.target.value)} required />
                     <span>羽</span>
                   </div>
-                  <button className="count-stepper" type="button" aria-label="羽数を1羽増やす" disabled={Number(crowCount) >= 9999} onClick={() => setCrowCount(String(Math.min(9999, (Number(crowCount) || 0) + 1)))}>＋</button>
+                  <button className="count-stepper" type="button" aria-label="羽数を1羽増やす" disabled={Number(crowCount) >= 1000} onClick={() => setCrowCount(String(Math.min(1000, (Number(crowCount) || 0) + 1)))}>＋</button>
                 </div>
               </div>
 
@@ -217,7 +223,7 @@ export default function PostPage() {
                     <button className={`quick-pick${selectedTimeShortcut === hour ? " is-selected" : ""}`} key={label} type="button" aria-pressed={selectedTimeShortcut === hour} onClick={() => setObservedTime(hour)}>{label} <span>{String(hour).padStart(2, "0")}:00</span></button>
                   ))}
                 </div>
-                <input id="observed-at" name="observed_at" type="datetime-local" value={observedAt} onChange={(event) => { setObservedAt(event.target.value); setSelectedDateShortcut(null); setSelectedTimeShortcut(null); }} required />
+                <input id="observed-at" name="observed_at" type="datetime-local" max={getCurrentLocalDateTime()} value={observedAt} onChange={(event) => { setObservedAt(event.target.value); setSelectedDateShortcut(null); setSelectedTimeShortcut(null); }} required />
               </div>
             </div>
 
