@@ -8,6 +8,7 @@ import {
 } from "react";
 
 import type { CSSProperties } from "react";
+import Link from "next/link";
 
 import {
   APIProvider,
@@ -741,6 +742,33 @@ export default function Home() {
       >
         <CrowMapSection posts={posts} />
       </Suspense>
+
+      <Link
+        href="/mypage"
+        aria-label="マイページを開く"
+        title="マイページ"
+        style={{
+          position: "absolute",
+          top: "16px",
+          right: "16px",
+          zIndex: 30,
+          width: "48px",
+          height: "48px",
+          display: "grid",
+          placeItems: "center",
+          border: "1px solid #e3e9e4",
+          borderRadius: "50%",
+          background: "#ffffff",
+          color: "#315b45",
+          boxShadow: "0 2px 8px rgba(0,0,0,0.18)",
+          WebkitTapHighlightColor: "transparent",
+        }}
+      >
+        <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="12" cy="8" r="4" />
+          <path d="M4.5 21a7.5 7.5 0 0 1 15 0" />
+        </svg>
+      </Link>
 
       {/* 投稿画面へ移動するボタン */}
       <a
