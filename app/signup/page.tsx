@@ -1,5 +1,6 @@
  "use client";
 
+import { createClient } from "@/lib/supabase/client";
 import { FormEvent, useState } from "react";
 import Link from "next/link";
 import "../login/login.css";
@@ -11,23 +12,57 @@ export default function SignupPage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [message, setMessage] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setMessage("");
+  
+async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  event.preventDefault();
+  setMessage("");
 
-    if (password !== confirmPassword) {
-      setMessage("確認用パスワードが一致しません。");
-      return;
-    }
-
-    if (password.length < 8) {
-      setMessage("パスワードは8文字以上で入力してください。");
-      return;
-    }
-
-    setMessage("メールを送信しました。確認してください。");
+  if (password !== confirmPassword) {
+    setMessage("確認用パスワードが一致しません。");
+    return;
   }
+
+  if (password.length < 8) {
+    setMessage("パスワードは8文字以上で入力してください。");
+    return;
+  }
+
+  setIsLoading(true);
+
+  try {
+    const supabase = createClient();
+
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: {
+        data: {
+          name: name,
+        },
+        emailRedirectTo: `${window.location.origin}/auth/confirm`,
+      },
+    });
+
+    if (error) {
+      setMessage(`登録に失敗しました：${error.message}`);
+      return;
+    }
+
+    if (data.user) {
+      setMessage(
+        "確認メールを送信しました。メール内のリンクをクリックして登録を完了してください。"
+      );
+    }
+  } catch (error) {
+    console.error("新規登録エラー:", error);
+    setMessage("登録中にエラーが発生しました。時間をおいて再度お試しください。");
+  } finally {
+    setIsLoading(false);
+  }
+}
+
 
   return (
     <main className="login-page">
@@ -92,7 +127,7 @@ export default function SignupPage() {
             </div>
 
             {message && <p className="login-message" role="status">{message}</p>}
-            <button className="login-submit" type="submit">アカウントを作成 <span aria-hidden="true">→</span></button>
+            <button  className="login-submit"  type="submit"  disabled={isLoading}>  {isLoading ? "登録中..." : "アカウントを作成"}</button>
           </form>
 
           <p className="login-switch">
@@ -107,13 +142,3 @@ export default function SignupPage() {
   );
 }
 
-function GoogleMark() {
-  return (
-    <svg viewBox="0 0 48 48" aria-hidden="true">
-      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5Z"/>
-      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.25 5.48-4.73 7.18l7.64 5.93c4.46-4.12 7.13-10.2 7.13-17.58Z"/>
-      <path fill="#FBBC05" d="M10.53 28.59A14.4 14.4 0 0 1 9.75 24c0-1.59.27-3.13.76-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.88.93 7.55 2.56 10.78l7.97-6.19Z"/>
-      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.9-5.87l-7.64-5.93c-2.12 1.42-4.84 2.27-8.26 2.27-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z"/>
-    </svg>
-  );
-}
