@@ -204,7 +204,7 @@ export default function PostPage() {
                 <div className="count-control">
                   <button className="count-stepper" type="button" aria-label="羽数を1羽減らす" disabled={!crowCount || Number(crowCount) <= 1} onClick={() => setCrowCount(String(Math.max(1, Number(crowCount) - 1)))}>−</button>
                   <div className="count-input-wrap">
-                    <input id="crow-count" name="crow_count" type="number" min="1" max="1000" placeholder="例：5" value={crowCount} onChange={(event) => setCrowCount(event.target.value)} required />
+                    <input id="crow-count" name="crow_count" type="number" min="1" max="1000" placeholder="例：5" value={crowCount} onChange={(event) => { const nextCount = event.target.value; if (nextCount.startsWith("-")) return; setCrowCount(nextCount); }} required />
                     <span>羽</span>
                   </div>
                   <button className="count-stepper" type="button" aria-label="羽数を1羽増やす" disabled={Number(crowCount) >= 1000} onClick={() => setCrowCount(String(Math.min(1000, (Number(crowCount) || 0) + 1)))}>＋</button>
