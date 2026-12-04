@@ -19,7 +19,7 @@ export default function PostPage() {
   const [noticeIsError, setNoticeIsError] = useState(false);
   const [isLocating, setIsLocating] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [coordinates, setCoordinates] = useState({ lat: 36.565, lng: 136.659 });
+  const [coordinates, setCoordinates] = useState<{ lat: number; lng: number } | null>(null);
   const placeInput = useRef<HTMLInputElement>(null);
 
   function setObservedDate(daysAgo: number) {
@@ -73,7 +73,7 @@ export default function PostPage() {
 
   function fillCurrentLocation() {
     if (!navigator.geolocation) {
-      setLocationMessage("このブラウザーでは現在地を取得できません。場所を入力してください。");
+      setLocationMessage("このブラウザーでは現在地を取得できません。位置情報を利用できる環境でお試しください。");
       return;
     }
 
@@ -92,7 +92,7 @@ export default function PostPage() {
         setIsLocating(false);
       },
       () => {
-        setLocationMessage("現在地を取得できませんでした。場所を入力してください。");
+        setLocationMessage("現在地を取得できませんでした。ブラウザーの位置情報を許可して、もう一度お試しください。");
         setIsLocating(false);
       },
       { enableHighAccuracy: false, timeout: 10000 },
@@ -102,6 +102,14 @@ export default function PostPage() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
+    const selectedCoordinates = coordinates;
+
+    if (!selectedCoordinates) {
+      setLocationMessage("投稿する前に「現在地」を押して位置情報を取得してください。");
+      setNotice("位置情報を取得してから投稿してください。");
+      setNoticeIsError(true);
+      return;
+    }
 
     if (!form.reportValidity()) {
       setNotice("必須項目を入力してください。赤い「*」が付いた項目をご確認ください。");
@@ -117,8 +125,8 @@ export default function PostPage() {
     try {
       const photoUrl = photo ? await uploadPhoto(photo) : undefined;
       await createPost({
-        lat: coordinates.lat,
-        lng: coordinates.lng,
+        lat: selectedCoordinates.lat,
+        lng: selectedCoordinates.lng,
         place_name: String(formData.get("place") ?? "").trim(),
         crow_count: Number(formData.get("crow_count")),
         observed_at: new Date(String(formData.get("observed_at"))).toISOString(),
@@ -135,7 +143,8 @@ export default function PostPage() {
       setNote("");
       setPhoto(null);
       setPhotoPreview("");
-      setCoordinates({ lat: 36.565, lng: 136.659 });
+      setCoordinates(null);
+      setLocationMessage("");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "投稿を保存できませんでした。入力内容を確認して、もう一度お試しください。");
       setNoticeIsError(true);
@@ -179,7 +188,7 @@ export default function PostPage() {
                   <span aria-hidden="true">⌖</span>{isLocating ? "取得中…" : "現在地"}
                 </button>
               </div>
-              <p className="field-hint">住所や目印など、場所がわかる情報を入力してください。</p>
+              <p className="field-hint">投稿前に「現在地」を押して位置情報を取得してください。場所の名前は入力・編集できます。</p>
               {locationMessage && <p className="inline-message" role="status">{locationMessage}</p>}
             </div>
 

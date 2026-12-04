@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { type Post } from "@/lib/posts";
-import { deletePostAsAdmin, isAdminDeleteUnlocked } from "@/lib/admin-delete";
+import { deletePostAsAdmin, isAdminDeleteUnlocked, subscribeAdminDelete } from "@/lib/admin-delete";
 import Link from "next/link";
 
 export default function PostDetailPage() {
@@ -15,13 +15,13 @@ export default function PostDetailPage() {
   const [post, setPost] = useState<Post | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
-  const [isAdminMode, setIsAdminMode] = useState(false);
+  const isAdminMode = useSyncExternalStore(
+    subscribeAdminDelete,
+    isAdminDeleteUnlocked,
+    () => false,
+  );
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
-
-  useEffect(() => {
-    setIsAdminMode(isAdminDeleteUnlocked());
-  }, []);
 
   // 投稿詳細を取得
   useEffect(() => {

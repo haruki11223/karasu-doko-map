@@ -1,6 +1,18 @@
 import { supabase } from "@/lib/supabase";
 
 let verifiedPin: string | null = null;
+const adminDeleteListeners = new Set<() => void>();
+
+export function subscribeAdminDelete(listener: () => void) {
+  adminDeleteListeners.add(listener);
+  return () => {
+    adminDeleteListeners.delete(listener);
+  };
+}
+
+function notifyAdminDeleteListeners() {
+  adminDeleteListeners.forEach((listener) => listener());
+}
 
 export async function verifyAdminDeletePin(pin: string): Promise<boolean> {
   const { data, error } = await supabase.rpc("verify_admin_delete_pin", {
@@ -16,6 +28,7 @@ export async function verifyAdminDeletePin(pin: string): Promise<boolean> {
 
 export function unlockAdminDelete(pin: string) {
   verifiedPin = pin;
+  notifyAdminDeleteListeners();
 }
 
 export function isAdminDeleteUnlocked() {
@@ -53,4 +66,5 @@ export async function deletePostAsAdmin(postId: string): Promise<void> {
   }
 
   verifiedPin = null;
+  notifyAdminDeleteListeners();
 }
