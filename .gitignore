@@ -40,3 +40,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Arduino の秘密の情報（Wi-Fi、Supabase のキー、合言葉）
+arduino_secrets.h
