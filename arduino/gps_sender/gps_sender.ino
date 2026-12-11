@@ -3,6 +3,7 @@
 // 送り先：Supabase の関数 insert_gps_points（supabase/gps.sql）
 // 位置を送れない状態が60秒続いたら、生存確認（insert_gps_heartbeat）だけを送る
 // 秘密の情報は arduino_secrets.h に書く（GitHub に上げない）
+// Wi-Fi は arduino_secrets.h の WIFI_LIST に複数登録でき、見つかったものの中で電波の強いものにつなぐ
 
 #include <WiFiS3.h>
 #include <WiFiSSLClient.h>
@@ -48,20 +49,99 @@ void feedGps() {
   }
 }
 
-void connectWiFi() {
-  if (WiFi.status() == WL_CONNECTED) return;
-  Serial.print("Wi-Fi に接続中: ");
-  Serial.println(SECRET_SSID);
-  while (WiFi.status() != WL_CONNECTED) {
-    WiFi.begin(SECRET_SSID, SECRET_PASS);
-    unsigned long start = millis();
-    while (millis() - start < 5000) {   // 5秒待つ間も GPS を読み続ける
-      feedGps();
-      if (WiFi.status() == WL_CONNECTED) break;
-      delay(10);
+const int WIFI_COUNT = sizeof(WIFI_LIST) / sizeof(WIFI_LIST[0]);
+
+// GPS を読み続けながら、指定した時間だけ待つ
+void waitWithGps(unsigned long ms) {
+  unsigned long start = millis();
+  while (millis() - start < ms) {
+    feedGps();
+    delay(10);
+  }
+}
+
+// 周りの Wi-Fi を探し、WIFI_LIST に登録してあるものを電波の強い順に並べる
+// 戻り値：見つかった数。order[] に WIFI_LIST の番号が入る
+int findKnownNetworks(int order[], long rssi[]) {
+  int found = 0;
+  int n = WiFi.scanNetworks();
+  for (int i = 0; i < n; i++) {
+    const char *ssid = WiFi.SSID(i);
+    long signal = WiFi.RSSI(i);
+    for (int k = 0; k < WIFI_COUNT; k++) {
+      if (strcmp(ssid, WIFI_LIST[k].ssid) != 0) continue;
+      // 同じ名前がすでにあれば、強いほうの電波だけ残す
+      bool already = false;
+      for (int j = 0; j < found; j++) {
+        if (order[j] == k) {
+          if (signal > rssi[j]) rssi[j] = signal;
+          already = true;
+        }
+      }
+      if (!already && found < WIFI_COUNT) {
+        order[found] = k;
+        rssi[found] = signal;
+        found++;
+      }
     }
   }
-  Serial.print("Wi-Fi 接続完了。IP: ");
+  // 電波の強い順に並べ替える
+  for (int a = 0; a < found; a++) {
+    for (int b = a + 1; b < found; b++) {
+      if (rssi[b] > rssi[a]) {
+        int t = order[a]; order[a] = order[b]; order[b] = t;
+        long r = rssi[a]; rssi[a] = rssi[b]; rssi[b] = r;
+      }
+    }
+  }
+  return found;
+}
+
+void connectWiFi() {
+  if (WiFi.status() == WL_CONNECTED) return;
+  int order[WIFI_COUNT];
+  long rssi[WIFI_COUNT];
+
+  while (WiFi.status() != WL_CONNECTED) {
+    Serial.println("登録してある Wi-Fi を探しています…");
+    int found = findKnownNetworks(order, rssi);
+    if (found == 0) {
+      Serial.println("登録してある Wi-Fi が見つかりません。5秒後にもう一度探します");
+      waitWithGps(5000);
+      continue;
+    }
+
+    // 電波の強いものから順に試す
+    for (int i = 0; i < found && WiFi.status() != WL_CONNECTED; i++) {
+      const WifiCredential &w = WIFI_LIST[order[i]];
+      Serial.print("Wi-Fi に接続中: ");
+      Serial.print(w.ssid);
+      Serial.print("（電波 ");
+      Serial.print(rssi[i]);
+      Serial.println(" dBm）");
+      WiFi.begin(w.ssid, w.pass);
+      unsigned long start = millis();
+      while (millis() - start < 10000 && WiFi.status() != WL_CONNECTED) {
+        feedGps();
+        delay(10);
+      }
+      if (WiFi.status() != WL_CONNECTED) {
+        Serial.print("  つながりませんでした（状態コード: ");
+        Serial.print(WiFi.status());
+        Serial.println("）");
+      }
+    }
+  }
+
+  // IP アドレスが割り当てられるまで少し待つ
+  unsigned long start = millis();
+  while (WiFi.localIP() == IPAddress(0, 0, 0, 0) && millis() - start < 5000) {
+    feedGps();
+    delay(10);
+  }
+  Serial.print("Wi-Fi 接続完了: ");
+  Serial.print(WiFi.SSID());
+  Serial.print("  IP: ");
   Serial.println(WiFi.localIP());
 }
 
@@ -265,7 +345,13 @@ void printStatus() {
   Serial.print("  測位: ");
   Serial.print(gps.location.isValid() ? "できている" : "まだ");
   Serial.print("  Wi-Fi: ");
-  Serial.print(WiFi.status() == WL_CONNECTED ? "接続中" : "未接続");
+  if (WiFi.status() == WL_CONNECTED) {
+    Serial.print("接続中（");
+    Serial.print(WiFi.SSID());
+    Serial.print("）");
+  } else {
+    Serial.print("未接続");
+  }
   Serial.print("  最後に届いてから: ");
   if (everSent) {
     Serial.print((millis() - lastSentAt) / 1000);
