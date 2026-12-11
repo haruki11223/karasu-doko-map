@@ -1,7 +1,9 @@
+
 "use client";
 
 import {
   useEffect,
+  useMemo,
   useRef,
   useState,
   Suspense,
@@ -85,6 +87,193 @@ function formatObservedAt(dateString: string | null): string {
 }
 
 // ========================================
+// 投稿グループの型
+// ========================================
+type PostGroup = {
+  id: string;
+  representative: PostSummary;
+  items: PostSummary[];
+};
+
+// ========================================
+// 緯度・経度を画面上の座標に変換
+// ========================================
+function getPixelPosition(
+  lat: number,
+  lng: number,
+  zoom: number
+) {
+  const worldSize = 256 * Math.pow(2, zoom);
+
+  const limitedLat = Math.max(
+    -85.05112878,
+    Math.min(85.05112878, lat)
+  );
+
+  const sinLat = Math.sin(
+    (limitedLat * Math.PI) / 180
+  );
+
+  const x = ((lng + 180) / 360) * worldSize;
+
+  const y =
+    (0.5 -
+      Math.log((1 + sinLat) / (1 - sinLat)) /
+        (4 * Math.PI)) *
+    worldSize;
+
+  return { x, y };
+}
+
+// ========================================
+// 画面上で近い投稿をまとめる関数
+// ========================================
+function groupNearbyPosts(
+  posts: PostSummary[],
+  zoom: number,
+  distance = 50
+): PostGroup[] {
+  const groups: PostGroup[] = [];
+
+  const positions = posts.map((post) => ({
+    post,
+    position: getPixelPosition(
+      post.lat,
+      post.lng,
+      zoom
+    ),
+  }));
+
+  for (const current of positions) {
+    const matchedGroups = groups.filter((group) =>
+      group.items.some((item) => {
+        const itemPosition = getPixelPosition(
+          item.lat,
+          item.lng,
+          zoom
+        );
+
+        const dx =
+          current.position.x - itemPosition.x;
+
+        const dy =
+          current.position.y - itemPosition.y;
+
+        const pixelDistance = Math.sqrt(
+          dx * dx + dy * dy
+        );
+
+        return pixelDistance <= distance;
+      })
+    );
+
+    if (matchedGroups.length === 0) {
+      groups.push({
+        id: String(current.post.id),
+        representative: current.post,
+        items: [current.post],
+      });
+
+      continue;
+    }
+
+    const mainGroup = matchedGroups[0];
+
+    mainGroup.items.push(current.post);
+
+    // 複数のグループに接続している場合は統合
+    for (const otherGroup of matchedGroups.slice(1)) {
+      mainGroup.items.push(...otherGroup.items);
+
+      const index = groups.indexOf(otherGroup);
+
+      if (index !== -1) {
+        groups.splice(index, 1);
+      }
+    }
+  }
+
+  return groups;
+}
+
+// ========================================
+// グループ内のカラスの羽数を合計
+// ========================================
+function getGroupCrowCount(group: PostGroup): number {
+  return group.items.reduce((total, post) => {
+    if (post.crow_count == null) return total;
+
+    const count = Number(post.crow_count);
+
+    if (!Number.isFinite(count) || count < 0) {
+      return total;
+    }
+
+    return total + count;
+  }, 0);
+}
+
+// ========================================
+// 羽数に応じて白～黒の色を計算
+// ========================================
+function getCrowCountColor(
+  count: number,
+  minCount: number,
+  maxCount: number
+): string {
+  // 最小値と最大値が同じ場合
+  if (maxCount === minCount) {
+    return "rgb(128, 128, 128)";
+  }
+
+  // 最小値を0、最大値を1とする
+  const ratio = Math.max(
+    0,
+    Math.min(
+      1,
+      (count - minCount) / (maxCount - minCount)
+    )
+  );
+
+  // 白から黒へ変化
+  const brightness = Math.round(
+    255 * (1 - ratio)
+  );
+
+  return `rgb(${brightness}, ${brightness}, ${brightness})`;
+}
+
+// ========================================
+// ズーム倍率を監視するコンポーネント
+// ========================================
+function ZoomTracker({
+  onZoomChange,
+}: {
+  onZoomChange: (zoom: number) => void;
+}) {
+  const map = useMap();
+
+  useEffect(() => {
+    if (!map) return;
+
+    onZoomChange(map.getZoom() ?? 13);
+
+    const listener = map.addListener(
+      "zoom_changed",
+      () => {
+        onZoomChange(map.getZoom() ?? 13);
+      }
+    );
+
+    return () => {
+      listener.remove();
+    };
+  }, [map, onZoomChange]);
+
+  return null;
+}
+
+// ========================================
 // 地図操作ボタン
 // ========================================
 function MapControls() {
@@ -110,7 +299,9 @@ function MapControls() {
     if (!map) return;
 
     if (!navigator.geolocation) {
-      window.alert("このブラウザでは現在地を取得できません。");
+      window.alert(
+        "このブラウザでは現在地を取得できません。"
+      );
       return;
     }
 
@@ -127,14 +318,21 @@ function MapControls() {
         setIsLocating(false);
       },
       (error) => {
-        console.error("現在地の取得に失敗しました", error);
+        console.error(
+          "現在地の取得に失敗しました",
+          error
+        );
 
         setIsLocating(false);
 
         if (error.code === error.PERMISSION_DENIED) {
-          window.alert("位置情報の使用が許可されていません。");
+          window.alert(
+            "位置情報の使用が許可されていません。"
+          );
         } else {
-          window.alert("現在地を取得できませんでした。");
+          window.alert(
+            "現在地を取得できませんでした。"
+          );
         }
       },
       {
@@ -228,8 +426,12 @@ function PostBottomSheet({
 
   // 選択中の投稿を先頭にする
   const sortedPosts = [
-    ...posts.filter((post) => post.id === selectedPost.id),
-    ...posts.filter((post) => post.id !== selectedPost.id),
+    ...posts.filter(
+      (post) => post.id === selectedPost.id
+    ),
+    ...posts.filter(
+      (post) => post.id !== selectedPost.id
+    ),
   ];
 
   // 一覧から投稿を選択
@@ -340,7 +542,8 @@ function PostBottomSheet({
         }}
       >
         {sortedPosts.map((post) => {
-          const isSelected = post.id === selectedPost.id;
+          const isSelected =
+            post.id === selectedPost.id;
 
           return (
             <div
@@ -349,7 +552,9 @@ function PostBottomSheet({
               style={{
                 padding: "15px 16px",
                 borderBottom: "1px solid #dddddd",
-                background: isSelected ? "#edf4ff" : "#ffffff",
+                background: isSelected
+                  ? "#edf4ff"
+                  : "#ffffff",
                 cursor: "pointer",
               }}
             >
@@ -388,7 +593,7 @@ function PostBottomSheet({
                     }}
                   >
                     {formatObservedAt(post.observed_at)}
-                    {"　"}
+                    {" "}
                     {post.crow_count ?? "不明"}羽
                   </div>
                 </div>
@@ -464,9 +669,11 @@ function PostBottomSheet({
                   </div>
 
                   {/* 詳細ページへ移動 */}
-                  <a
+                  <Link
                     href={`/posts/${post.id}`}
-                    onClick={(event) => event.stopPropagation()}
+                    onClick={(event) =>
+                      event.stopPropagation()
+                    }
                     style={{
                       display: "flex",
                       alignItems: "center",
@@ -482,7 +689,7 @@ function PostBottomSheet({
                     }}
                   >
                     詳細を見る →
-                  </a>
+                  </Link>
                 </div>
               )}
             </div>
@@ -493,24 +700,70 @@ function PostBottomSheet({
   );
 }
 
-// ========================================
-// マップ表示コンポーネント
-// ========================================
+
+ // ========================================
+ // マップ表示コンポーネント
+ // ========================================
 function CrowMapSection({
   posts,
 }: {
   posts: PostSummary[];
 }) {
-  const [selectedPost, setSelectedPost] = useState<PostSummary | null>(null);
-
   const apiKey =
     process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "";
+
+  // 選択した投稿
+  const [selectedPost, setSelectedPost] =
+    useState<PostSummary | null>(null);
+
+  // 選択したピンに含まれる投稿
+  const [selectedPosts, setSelectedPosts] =
+    useState<PostSummary[]>([]);
+
+  // 現在のズーム倍率
+  const [zoom, setZoom] = useState(13);
+
+  const handleZoomChange = useMemo(
+    () => (nextZoom: number) => {
+      setZoom(nextZoom);
+    },
+    []
+  );
+
+  // 50ピクセル以内の投稿を統合
+  const postGroups = useMemo(
+    () => groupNearbyPosts(posts, zoom, 50),
+    [posts, zoom]
+  );
+
+  // 各ピンに含まれるカラスの羽数
+  const groupCrowCounts = useMemo(
+    () => postGroups.map((group) => getGroupCrowCount(group)),
+    [postGroups]
+  );
+
+  // 最小羽数・最大羽数
+  const minCrowCount =
+    groupCrowCounts.length > 0
+      ? Math.min(...groupCrowCounts)
+      : 0;
+
+  const maxCrowCount =
+    groupCrowCounts.length > 0
+      ? Math.max(...groupCrowCounts)
+      : 0;
 
   // 金沢市の初期表示位置
   const defaultCenter = {
     lat: 36.5613,
     lng: 136.6562,
   };
+
+  // 一覧を閉じる
+  function handleCloseBottomSheet() {
+    setSelectedPost(null);
+    setSelectedPosts([]);
+  }
 
   return (
     <div
@@ -537,24 +790,106 @@ function CrowMapSection({
             width: "100%",
             height: "100%",
           }}
-          onClick={() => setSelectedPost(null)}
+          onClick={() => {
+            setSelectedPost(null);
+            setSelectedPosts([]);
+          }}
         >
-          {/* カラスの目撃情報のピン */}
-          {posts.map((post) => (
-            <Marker
-              key={post.id}
-              position={{
-                lat: post.lat,
-                lng: post.lng,
-              }}
-              title={post.place_name || "カラス目撃情報"}
-              clickable={true}
-              onClick={(event) => {
-                event.domEvent?.stopPropagation();
-                setSelectedPost(post);
-              }}
-            />
-          ))}
+          {/* ズーム倍率の監視 */}
+          <ZoomTracker
+            onZoomChange={handleZoomChange}
+          />
+
+
+{/* 通常のピン表示・羽数による色分け */}
+{postGroups.map((group, index) => {
+  const {
+    representative,
+    items,
+  } = group;
+
+  // ピンに含まれる投稿数
+  const count = items.length;
+
+  const title =
+    count > 1
+      ? `${representative.place_name || "カラス目撃情報"}（周辺${count}件）`
+      : representative.place_name ||
+        "カラス目撃情報";
+
+  // グループ内のカラスの合計羽数
+  const totalCrowCount =
+    groupCrowCounts[index];
+
+  // 羽数に応じたピンの色
+  const markerColor = getCrowCountColor(
+    totalCrowCount,
+    minCrowCount,
+    maxCrowCount
+  );
+
+  // ピンの縁取りを色に応じて変更
+  const ratio =
+    maxCrowCount === minCrowCount
+      ? 0.5
+      : (totalCrowCount - minCrowCount) /
+        (maxCrowCount - minCrowCount);
+
+  // ピンの色に応じて数字の色を変更
+  const labelColor =
+    ratio > 0.5
+      ? "#ffffff"
+      : "#111111";
+
+  // 2件以上の場合だけ数字を表示
+  const label =
+    count > 1
+      ? {
+          text: String(count),
+          color: labelColor,
+          fontSize: "14px",
+          fontWeight: "bold",
+        }
+      : undefined;
+
+  return (
+    <Marker
+      key={group.id}
+      position={{
+        lat: representative.lat,
+        lng: representative.lng,
+      }}
+      label={label}
+      title={`${title}・合計${totalCrowCount}羽`}
+      clickable={true}
+      icon={{
+        path: "M 0,0 C -1.5,-2 -10,-11 -10,-17 A 10,10 0 1,1 10,-17 C 10,-11 1.5,-2 0,0 Z",
+        fillColor: markerColor,
+        fillOpacity: 1,
+        strokeColor:
+          ratio > 0.55
+            ? "#ffffff"
+            : "#555555",
+        strokeWeight: 1.5,
+        scale: 1,
+        anchor: new google.maps.Point(0, 0),
+
+        // 数字をピンの中央に配置
+        labelOrigin: new google.maps.Point(0, -17),
+      }}
+      onClick={(event) => {
+        event.domEvent?.stopPropagation();
+
+        // 代表投稿を選択
+        setSelectedPost(representative);
+
+        // 選択したピンに含まれる投稿だけを保存
+        setSelectedPosts(items);
+      }}
+    />
+  );
+})}
+
         </Map>
 
         {/* 地図操作ボタン */}
@@ -563,10 +898,10 @@ function CrowMapSection({
         {/* ピン選択時の投稿一覧 */}
         {selectedPost && (
           <PostBottomSheet
-            posts={posts}
+            posts={selectedPosts}
             selectedPost={selectedPost}
             onSelectPost={setSelectedPost}
-            onClose={() => setSelectedPost(null)}
+            onClose={handleCloseBottomSheet}
           />
         )}
       </APIProvider>
@@ -612,7 +947,9 @@ export default function Home() {
     if (pin === null) return;
 
     if (!/^\d{4}$/.test(pin)) {
-      window.alert("パスワードは4桁の数字で入力してください。");
+      window.alert(
+        "パスワードは4桁の数字で入力してください。"
+      );
       return;
     }
 
@@ -743,6 +1080,7 @@ export default function Home() {
         <CrowMapSection posts={posts} />
       </Suspense>
 
+      {/* マイページへ移動 */}
       <Link
         href="/mypage"
         aria-label="マイページを開く"
@@ -764,14 +1102,24 @@ export default function Home() {
           WebkitTapHighlightColor: "transparent",
         }}
       >
-        <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <svg
+          aria-hidden="true"
+          width="24"
+          height="24"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
           <circle cx="12" cy="8" r="4" />
           <path d="M4.5 21a7.5 7.5 0 0 1 15 0" />
         </svg>
       </Link>
 
       {/* 投稿画面へ移動するボタン */}
-      <a
+      <Link
         href="/post"
         aria-label="目撃情報を投稿する"
         style={{
@@ -797,7 +1145,7 @@ export default function Home() {
         }}
       >
         ＋ 目撃情報を投稿
-      </a>
+      </Link>
 
       {/* 管理者モード起動用の透明なクリック領域 */}
       <button
