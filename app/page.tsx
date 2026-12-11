@@ -1,3 +1,4 @@
+<<<<<<< Updated upstream
 "use client";
 
 import {
@@ -820,3 +821,5 @@ export default function Home() {
     </main>
   );
 }
+=======
+>>>>>>> Stashed changes
