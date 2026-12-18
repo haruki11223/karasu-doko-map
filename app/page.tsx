@@ -1399,11 +1399,11 @@ export default function Home() {
 {/* 下部ナビゲーションバー */}
 <nav
   style={{
-    position: "absolute",
+    position: "fixed",
     left: 0,
     right: 0,
     bottom: 0,
-    zIndex: 25,
+    zIndex: 1000,
     display: "flex",
     alignItems: "center",
     justifyContent: "space-around",
