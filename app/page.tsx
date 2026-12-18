@@ -17,6 +17,7 @@ import {
   Map,
   Marker,
   useMap,
+  useMapsLibrary,
 } from "@vis.gl/react-google-maps";
 
 import { getPosts, type PostSummary } from "@/lib/posts";
@@ -279,23 +280,22 @@ function ZoomTracker({
 // ========================================
 function MapControls() {
   const map = useMap();
-  const [isLocating, setIsLocating] = useState(false);
+  const [currentZoom, setCurrentZoom] = useState(13);
 
-  // 拡大
-  function handleZoomIn() {
-    if (!map) return;
-
-    map.setZoom((map.getZoom() ?? 13) + 1);
-  }
-
-  // 縮小
-function handleZoomOut() {
+useEffect(() => {
   if (!map) return;
 
-  const currentZoom = map.getZoom() ?? 13;
+  const updateZoom = () => {
+    setCurrentZoom(map.getZoom() ?? 13);
+  };
 
-  map.setZoom(Math.max(13, currentZoom - 1));
-}
+  updateZoom();
+
+  const listener = map.addListener("zoom_changed", updateZoom);
+
+  return () => listener.remove();
+}, [map]);
+  const [isLocating, setIsLocating] = useState(false);
 
   // 現在地
   function handleCurrentLocation() {
@@ -367,7 +367,7 @@ function handleZoomOut() {
       style={{
         position: "absolute",
         right: "16px",
-        top: "42%",
+        top: "78%",
         transform: "translateY(-50%)",
         zIndex: 10,
         display: "flex",
@@ -375,23 +375,6 @@ function handleZoomOut() {
         gap: "10px",
       }}
     >
-      <button
-        type="button"
-        aria-label="地図を拡大"
-        onClick={handleZoomIn}
-        style={buttonStyle}
-      >
-        +
-      </button>
-
-      <button
-        type="button"
-        aria-label="地図を縮小"
-        onClick={handleZoomOut}
-        style={buttonStyle}
-      >
-        −
-      </button>
 
       <button
         type="button"
@@ -407,6 +390,203 @@ function handleZoomOut() {
       >
         {isLocating ? "…" : "➤"}
       </button>
+    </div>
+  );
+}
+
+// ========================================
+// 施設検索
+// ========================================
+function PlaceSearch() {
+  const map = useMap();
+  const places = useMapsLibrary("places");
+
+  const [query, setQuery] = useState("");
+  const [suggestions, setSuggestions] = useState<any[]>([]);
+  const [isSearching, setIsSearching] = useState(false);
+  const [isOpen, setIsOpen] = useState(false);
+
+  // 入力内容から検索候補を取得
+  useEffect(() => {
+    if (!places || !query.trim()) {
+      setSuggestions([]);
+      return;
+    }
+
+    let cancelled = false;
+
+    const timer = window.setTimeout(async () => {
+      setIsSearching(true);
+
+      try {
+        const { suggestions: results = [] } =
+          await places.AutocompleteSuggestion
+            .fetchAutocompleteSuggestions({
+              input: query,
+              locationBias: {
+                north: 36.75,
+                south: 36.34,
+                east: 136.85,
+                west: 136.45,
+              },
+            });
+
+        if (!cancelled) {
+          setSuggestions(
+            results.filter((item: any) => item.placePrediction)
+          );
+        }
+      } catch (error) {
+        console.error("施設検索に失敗しました", error);
+        if (!cancelled) setSuggestions([]);
+      } finally {
+        if (!cancelled) setIsSearching(false);
+      }
+    }, 300);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [places, query]);
+
+  // 検索結果を選択
+  async function handleSelect(suggestion: any) {
+    if (!map) return;
+
+    try {
+      const place = suggestion.placePrediction.toPlace();
+
+      await place.fetchFields({
+        fields: ["displayName", "formattedAddress", "location"],
+      });
+
+      if (place.location) {
+        map.panTo(place.location);
+        map.setZoom(16);
+      }
+
+      setQuery(place.displayName?.toString() || query);
+      setSuggestions([]);
+      setIsOpen(false);
+    } catch (error) {
+      console.error("施設情報の取得に失敗しました", error);
+      window.alert("施設情報を取得できませんでした。");
+    }
+  }
+
+  return (
+    <div
+      style={{
+        position: "absolute",
+        top: "16px",
+        left: "68px",
+        right: "76px",
+        zIndex: 40,
+      }}
+    >
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          background: "#ffffff",
+          borderRadius: "12px",
+          boxShadow: "0 2px 8px rgba(0,0,0,0.2)",
+          padding: "0 12px",
+          minHeight: "46px",
+        }}
+      >
+
+        <input
+          type="text"
+          value={query}
+          placeholder="施設名・住所を検索"
+          onFocus={() => setIsOpen(true)}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setIsOpen(true);
+          }}
+          style={{
+            flex: 1,
+            minWidth: 0,
+            height: "46px",
+            border: "none",
+            outline: "none",
+            padding: "0 10px",
+            fontSize: "14px",
+            background: "transparent",
+            color: "#333333",
+          }}
+        />
+
+        {query && (
+          <button
+            type="button"
+            onClick={() => {
+              setQuery("");
+              setSuggestions([]);
+              setIsOpen(false);
+            }}
+            style={{
+              border: "none",
+              background: "transparent",
+              color: "#777777",
+              fontSize: "20px",
+              cursor: "pointer",
+            }}
+          >
+            ×
+          </button>
+        )}
+      </div>
+
+      {isOpen && query.trim() && (
+        <div
+          style={{
+            marginTop: "6px",
+            background: "#ffffff",
+            borderRadius: "12px",
+            boxShadow: "0 3px 12px rgba(0,0,0,0.2)",
+            overflow: "hidden",
+          }}
+        >
+          {isSearching && (
+            <div style={{ padding: "14px", color: "#777777", fontSize: "13px" }}>
+              検索中...
+            </div>
+          )}
+
+          {!isSearching && suggestions.length === 0 && (
+            <div style={{ padding: "14px", color: "#777777", fontSize: "13px" }}>
+              検索候補がありません
+            </div>
+          )}
+
+          {suggestions.map((item: any, index: number) => (
+            <button
+              key={index}
+              type="button"
+              onClick={() => handleSelect(item)}
+              style={{
+                display: "block",
+                width: "100%",
+                padding: "13px 14px",
+                border: "none",
+                borderBottom: "1px solid #eeeeee",
+                background: "#ffffff",
+                textAlign: "left",
+                cursor: "pointer",
+                color: "#333333",
+                fontSize: "14px",
+              }}
+            >
+              <div style={{ fontWeight: 600 }}>
+                {item.placePrediction.text.toString()}
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -725,6 +905,7 @@ function CrowMapSection({
 
   // 現在のズーム倍率
   const [zoom, setZoom] = useState(13);
+  const [isLegendOpen, setIsLegendOpen] = useState(false);
 
   const MIN_ZOOM = 13;
 
@@ -788,7 +969,8 @@ function CrowMapSection({
   <Map
     defaultCenter={defaultCenter}
     defaultZoom={13}
-    minZoom={13}
+    minZoom={12}
+    zoomControl={false}
     restriction={{
       latLngBounds: {
         north: 36.75,
@@ -801,6 +983,18 @@ function CrowMapSection({
     gestureHandling="greedy"
     disableDefaultUI={true}
     clickableIcons={false}
+styles={[
+  // 飲食店・店舗など
+  {
+    featureType: "poi.business",
+    stylers: [{ visibility: "off" }],
+  },
+  // 観光スポット・病院・ホテルなどの施設
+  {
+    featureType: "poi",
+    stylers: [{ visibility: "off" }],
+  },
+]}
     style={{
       width: "100%",
       height: "100%",
@@ -906,6 +1100,113 @@ function CrowMapSection({
         {/* 地図操作ボタン */}
         <MapControls />
         
+        {/* 施設検索 */}
+        <PlaceSearch />
+{/* マーカーの説明ボタン */}
+<button
+  type="button"
+  aria-label="マーカーの説明"
+  aria-expanded={isLegendOpen}
+  onClick={() => setIsLegendOpen((prev) => !prev)}
+style={{
+  position: "absolute",
+  top: "16px",
+  left: "16px",
+  zIndex: 45,
+  width: "40px",
+  height: "40px",
+  borderRadius: "50%",
+  border: "none",
+  background: "#ffffff",
+  color: "#315b45",
+  boxShadow: "0 2px 8px rgba(0,0,0,0.2)",
+  fontSize: "22px",
+  fontWeight: 700,
+  cursor: "pointer",
+}}
+>
+  ？
+</button>
+
+{/* マーカーの説明パネル */}
+{/* 説明パネル表示中の背景タップ領域 */}
+{isLegendOpen && (
+  <div
+    onClick={() => setIsLegendOpen(false)}
+    style={{
+      position: "absolute",
+      inset: 0,
+      zIndex: 33,
+      background: "transparent",
+    }}
+  />
+)}
+{isLegendOpen && (
+  <div
+    style={{
+      position: "absolute",
+      top: "64px",
+      left: "16px",
+      zIndex: 35,
+      width: "min(270px, calc(100% - 32px))",
+      padding: "14px",
+      borderRadius: "12px",
+      background: "#ffffff",
+      boxShadow: "0 3px 12px rgba(0,0,0,0.2)",
+      color: "#333333",
+    }}
+  >
+    <div
+      style={{
+        fontSize: "15px",
+        fontWeight: 700,
+        marginBottom: "12px",
+      }}
+    >
+      マーカーの見方
+    </div>
+
+    {[
+      { color: "#ffffff", text: "白色に近い：羽数が少ない" },
+      { color: "#888888", text: "灰色：羽数が中程度" },
+      { color: "#222222", text: "黒色に近い：羽数が多い" },
+    ].map((item) => (
+      <div
+        key={item.text}
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: "10px",
+          marginBottom: "10px",
+          fontSize: "13px",
+        }}
+      >
+        <div
+          style={{
+            width: "18px",
+            height: "18px",
+            flexShrink: 0,
+            borderRadius: "50%",
+            background: item.color,
+            border: "1px solid #777777",
+          }}
+        />
+        {item.text}
+      </div>
+    ))}
+
+    <div
+      style={{
+        fontSize: "13px",
+        borderTop: "1px solid #eeeeee",
+        paddingTop: "10px",
+      }}
+    >
+      ピンの数字：まとめられた投稿件数
+    </div>
+  </div>
+)}
+
         {/* GPS でカラスを追跡（GPS ボタン・再生パネル・目印・軌跡） */}
         <GpsLayer />
 
@@ -1094,72 +1395,111 @@ export default function Home() {
         <CrowMapSection posts={posts} />
       </Suspense>
 
-      {/* マイページへ移動 */}
-      <Link
-        href="/mypage"
-        aria-label="マイページを開く"
-        title="マイページ"
-        style={{
-          position: "absolute",
-          top: "16px",
-          right: "16px",
-          zIndex: 30,
-          width: "48px",
-          height: "48px",
-          display: "grid",
-          placeItems: "center",
-          border: "1px solid #e3e9e4",
-          borderRadius: "50%",
-          background: "#ffffff",
-          color: "#315b45",
-          boxShadow: "0 2px 8px rgba(0,0,0,0.18)",
-          WebkitTapHighlightColor: "transparent",
-        }}
-      >
-        <svg
-          aria-hidden="true"
-          width="24"
-          height="24"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <circle cx="12" cy="8" r="4" />
-          <path d="M4.5 21a7.5 7.5 0 0 1 15 0" />
-        </svg>
-      </Link>
+      
+{/* 下部ナビゲーションバー */}
+<nav
+  style={{
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 25,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-around",
+    padding: "8px 12px calc(8px + env(safe-area-inset-bottom))",
+    background: "#ffffff",
+    borderTop: "1px solid #eeeeee",
+    boxShadow: "0 -2px 10px rgba(0,0,0,0.08)",
+  }}
+>
+  {/* マップ */}
+  <Link
+    href="/"
+    aria-label="マップ"
+    style={{
+      flex: 1,
+      display: "flex",
+      flexDirection: "column",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: "4px",
+      padding: "7px 0",
+      borderRadius: "14px",
+      background: "#edf0f3",
+      color: "#315b45",
+      textDecoration: "none",
+      WebkitTapHighlightColor: "transparent",
+    }}
+  >
+    <svg width="23" height="23" viewBox="0 0 24 24"
+      fill="none" stroke="currentColor" strokeWidth="1.8"
+      strokeLinecap="round" strokeLinejoin="round">
+      <path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3z" />
+      <path d="M9 3v15M15 6v15" />
+    </svg>
+    <span style={{ fontSize: "11px", fontWeight: 700 }}>
+      マップ
+    </span>
+  </Link>
 
-      {/* 投稿画面へ移動するボタン */}
-      <Link
-        href="/post"
-        aria-label="目撃情報を投稿する"
-        style={{
-          position: "absolute",
-          left: "16px",
-          right: "16px",
-          bottom: "max(20px, env(safe-area-inset-bottom))",
-          zIndex: 20,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          minHeight: "58px",
-          border: "none",
-          borderRadius: "12px",
-          background: "#315b45",
-          color: "#ffffff",
-          fontSize: "16px",
-          fontWeight: 700,
-          textDecoration: "none",
-          boxShadow: "0 4px 16px rgba(0,0,0,0.22)",
-          cursor: "pointer",
-          WebkitTapHighlightColor: "transparent",
-        }}
-      >
-        ＋ 目撃情報を投稿
-      </Link>
+  {/* 投稿する */}
+  <Link
+    href="/post"
+    aria-label="目撃情報を投稿する"
+    style={{
+      flex: 1,
+      display: "flex",
+      flexDirection: "column",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: "4px",
+      padding: "7px 0",
+      borderRadius: "14px",
+      color: "#555555",
+      textDecoration: "none",
+      WebkitTapHighlightColor: "transparent",
+    }}
+  >
+    <svg width="23" height="23" viewBox="0 0 24 24"
+      fill="none" stroke="currentColor" strokeWidth="1.8"
+      strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+    <span style={{ fontSize: "11px", fontWeight: 600 }}>
+      投稿する
+    </span>
+  </Link>
+
+  {/* マイページ */}
+  <Link
+    href="/mypage"
+    aria-label="マイページを開く"
+    style={{
+      flex: 1,
+      display: "flex",
+      flexDirection: "column",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: "4px",
+      padding: "7px 0",
+      borderRadius: "14px",
+      color: "#555555",
+      textDecoration: "none",
+      WebkitTapHighlightColor: "transparent",
+    }}
+  >
+    <svg width="23" height="23" viewBox="0 0 24 24"
+      fill="none" stroke="currentColor" strokeWidth="1.8"
+      strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4.5 21a7.5 7.5 0 0 1 15 0" />
+    </svg>
+    <span style={{ fontSize: "11px", fontWeight: 600 }}>
+      マイページ
+    </span>
+  </Link>
+</nav>
 
       {/* 管理者モード起動用の透明なクリック領域 */}
       <button
