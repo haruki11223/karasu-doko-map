@@ -20,6 +20,7 @@ import {
 } from "@vis.gl/react-google-maps";
 
 import { getPosts, type PostSummary } from "@/lib/posts";
+import GpsLayer from "@/app/components/GpsLayer";
 
 import {
   unlockAdminDelete,
@@ -288,11 +289,13 @@ function MapControls() {
   }
 
   // 縮小
-  function handleZoomOut() {
-    if (!map) return;
+function handleZoomOut() {
+  if (!map) return;
 
-    map.setZoom((map.getZoom() ?? 13) - 1);
-  }
+  const currentZoom = map.getZoom() ?? 13;
+
+  map.setZoom(Math.max(13, currentZoom - 1));
+}
 
   // 現在地
   function handleCurrentLocation() {
@@ -723,6 +726,8 @@ function CrowMapSection({
   // 現在のズーム倍率
   const [zoom, setZoom] = useState(13);
 
+  const MIN_ZOOM = 13;
+
   const handleZoomChange = useMemo(
     () => (nextZoom: number) => {
       setZoom(nextZoom);
@@ -779,21 +784,27 @@ function CrowMapSection({
         overflow: "hidden",
       }}
     >
-      <APIProvider apiKey={apiKey}>
-        <Map
-          defaultCenter={defaultCenter}
-          defaultZoom={13}
-          gestureHandling="greedy"
-          disableDefaultUI={true}
-          clickableIcons={false}
-          style={{
-            width: "100%",
-            height: "100%",
-          }}
-          onClick={() => {
-            setSelectedPost(null);
-            setSelectedPosts([]);
-          }}
+<APIProvider apiKey={apiKey}>
+  <Map
+    defaultCenter={defaultCenter}
+    defaultZoom={13}
+    minZoom={13}
+    restriction={{
+      latLngBounds: {
+        north: 36.75,
+        south: 36.34,
+        east: 136.85,
+        west: 136.45,
+      },
+      strictBounds: true,
+    }}
+    gestureHandling="greedy"
+    disableDefaultUI={true}
+    clickableIcons={false}
+    style={{
+      width: "100%",
+      height: "100%",
+    }}
         >
           {/* ズーム倍率の監視 */}
           <ZoomTracker
@@ -894,6 +905,9 @@ function CrowMapSection({
 
         {/* 地図操作ボタン */}
         <MapControls />
+        
+        {/* GPS でカラスを追跡（GPS ボタン・再生パネル・目印・軌跡） */}
+        <GpsLayer />
 
         {/* ピン選択時の投稿一覧 */}
         {selectedPost && (
