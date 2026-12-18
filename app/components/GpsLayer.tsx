@@ -245,20 +245,22 @@ export default function GpsLayer() {
     padding: 0,
   };
 
+  // 画面の下に小さく出す（地図の軌跡を見やすくするため）。
+  // 「目撃情報を投稿」ボタンと同じ位置に重ねる（GPS を閉じるとボタンがまた見える）
   const panelStyle: CSSProperties = {
     position: "absolute",
-    top: "72px",
-    left: "16px",
-    right: "16px",
+    left: "12px",
+    right: "12px",
+    bottom: "max(20px, env(safe-area-inset-bottom))",
     zIndex: 25,
     maxWidth: "720px",
     margin: "0 auto",
-    padding: "12px 14px",
+    padding: "8px 10px",
     background: "#ffffff",
     borderRadius: "12px",
     boxShadow: "0 2px 12px rgba(0,0,0,0.2)",
     color: "#333333",
-    fontSize: "14px",
+    fontSize: "13px",
   };
 
   const atNow = step >= TOTAL_STEPS;
@@ -303,25 +305,26 @@ export default function GpsLayer() {
           {status === "ready" && (
             <>
               {/* 再生ボタンと時刻のつまみ */}
-              <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <button
                   type="button"
                   aria-label={playing ? "一時停止" : "再生"}
                   onClick={() => setPlaying((current) => !current)}
                   style={{
-                    width: "40px",
-                    height: "40px",
+                    width: "32px",
+                    height: "32px",
                     flexShrink: 0,
                     borderRadius: "8px",
                     border: "1px solid #cccccc",
                     background: "#ffffff",
-                    fontSize: "16px",
+                    fontSize: "13px",
+                    padding: 0,
                     cursor: "pointer",
                   }}
                 >
                   {playing ? "❚❚" : "▶"}
                 </button>
-                <div style={{ flexShrink: 0, minWidth: "92px", fontWeight: 700 }}>
+                <div style={{ flexShrink: 0, minWidth: "78px", fontWeight: 700 }}>
                   {atNow
                     ? `いま ${formatTime(selectedTime, false)}`
                     : formatTime(selectedTime, true)}
@@ -335,13 +338,14 @@ export default function GpsLayer() {
                     value={step}
                     onChange={(event) => setStep(Number(event.target.value))}
                     aria-label="表示する時刻"
-                    style={{ width: "100%" }}
+                    style={{ width: "100%", margin: 0, display: "block" }}
                   />
                   <div
                     style={{
                       display: "flex",
                       justifyContent: "space-between",
-                      fontSize: "11px",
+                      fontSize: "10px",
+                      lineHeight: 1.2,
                       color: "#888888",
                     }}
                   >
@@ -352,7 +356,7 @@ export default function GpsLayer() {
               </div>
 
               {/* カラスの名前（押すとそのカラスを追いかける） */}
-              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginTop: "10px" }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", marginTop: "6px" }}>
                 {crows.map((crow) => {
                   const selected = crow.id === followId;
                   const empty = crow.points.length === 0;
@@ -366,20 +370,20 @@ export default function GpsLayer() {
                       style={{
                         display: "flex",
                         alignItems: "center",
-                        gap: "6px",
-                        padding: "6px 12px",
-                        borderRadius: "8px",
+                        gap: "4px",
+                        padding: "3px 8px",
+                        borderRadius: "999px",
                         border: selected ? `2px solid ${crow.color}` : "1px solid #cccccc",
                         background: selected ? "#f3f6f7" : "#ffffff",
                         color: empty ? "#aaaaaa" : "#333333",
-                        fontSize: "14px",
+                        fontSize: "12px",
                         cursor: empty ? "default" : "pointer",
                       }}
                     >
                       <span
                         style={{
-                          width: "10px",
-                          height: "10px",
+                          width: "8px",
+                          height: "8px",
                           borderRadius: "50%",
                           background: crow.color,
                         }}
@@ -392,8 +396,8 @@ export default function GpsLayer() {
                 })}
               </div>
 
-              <div style={{ marginTop: "8px", fontSize: "12px", color: "#777777" }}>
-                ブト・ボソは計算で作ったデモの動きです（実際のカラスの位置ではありません）。
+              <div style={{ marginTop: "4px", fontSize: "11px", lineHeight: 1.3, color: "#777777" }}>
+                ブト・ボソは計算で作ったデモの動きです（本物ではありません）。
                 {realWithoutData.length > 0 &&
                   " クロは、直近24時間の位置データがありません。"}
               </div>
