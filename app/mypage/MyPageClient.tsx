@@ -11,7 +11,6 @@ type DialogAction = "logout" | "delete" | null;
 
 type Profile = {
   name: string;
-  icon: string;
   email: string;
 };
 
@@ -83,7 +82,6 @@ export default function MyPage() {
   const [screenHistory, setScreenHistory] = useState<Screen[]>([]);
   const [profile, setProfile] = useState<Profile>({
     name: "読み込み中...",
-    icon: "仮アイコン",
     email: "",
   });
   const [draftProfile, setDraftProfile] = useState(profile);
@@ -104,7 +102,7 @@ export default function MyPage() {
       }
       const user = data.user;
       const name = typeof user.user_metadata?.name === "string" ? user.user_metadata.name : "未設定";
-      setProfile({ name, icon: "仮アイコン", email: user.email ?? "未設定" });
+      setProfile({ name, email: user.email ?? "未設定" });
     });
 
     return () => { isMounted = false; };
@@ -257,7 +255,6 @@ export default function MyPage() {
               <p className="mypage-page-desc">アカウント情報を確認できます。</p>
               <div className="mypage-card mypage-info-card">
                 <div className="mypage-info-line"><span>表示名</span><strong>{profile.name}</strong></div>
-                <div className="mypage-info-line"><span>アイコン</span><strong>{profile.icon}</strong></div>
               </div>
               <h3 className="mypage-section-title">連絡先</h3>
               <div className="mypage-card mypage-info-card">
