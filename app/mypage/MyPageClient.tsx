@@ -89,6 +89,7 @@ export default function MyPage() {
   const [dialogAction, setDialogAction] = useState<DialogAction>(null);
   const [toast, setToast] = useState("");
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -156,22 +157,57 @@ export default function MyPage() {
   }
 
   async function confirmAction() {
-    const action = dialogAction;
-    setDialogAction(null);
-    if (action === "logout") {
-      setIsLoggingOut(true);
-      const { error } = await createClient().auth.signOut();
-      if (error) {
-        setIsLoggingOut(false);
-        setToast("ログアウトに失敗しました。もう一度お試しください。");
-        return;
+  const action = dialogAction;
+  setDialogAction(null);
+
+  if (action === "logout") {
+    setIsLoggingOut(true);
+
+    const { error } = await createClient().auth.signOut();
+
+    if (error) {
+      setIsLoggingOut(false);
+      setToast("ログアウトに失敗しました。もう一度お試しください。");
+      return;
+    }
+
+    router.replace("/login");
+    router.refresh();
+
+  } else if (action === "delete") {
+    setIsDeleting(true);
+
+    try {
+      // アカウント削除APIを呼び出す
+      const response = await fetch("/api/account/delete", {
+        method: "POST",
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.error || "アカウントを削除できませんでした。");
       }
-      router.replace("/login");
+
+      // ブラウザ側のログイン状態を解除
+      await createClient().auth.signOut({ scope: "local" });
+
+      // ログイン画面へ移動
+      router.replace("/login?deleted=1");
       router.refresh();
-    } else if (action === "delete") {
-      setToast("試作画面：削除操作を確認しました");
+
+    } catch (error) {
+      console.error("アカウント削除エラー:", error);
+      setIsDeleting(false);
+
+      setToast(
+        error instanceof Error
+          ? error.message
+          : "アカウントの削除に失敗しました。"
+      );
     }
   }
+}
 
   return (
     <div className="mypage-shell">
@@ -315,7 +351,16 @@ export default function MyPage() {
             <div className="mypage-dialog" role="dialog" aria-modal="true" aria-labelledby="mypage-dialog-title">
               <h2 id="mypage-dialog-title">{dialogAction === "logout" ? "ログアウトしますか？" : "アカウントを削除しますか？"}</h2>
               <p>{dialogAction === "logout" ? "ログアウトすると、ログイン画面に戻ります。" : "アカウントと関連する投稿・ポイントが削除されます。この操作は取り消せません。"}</p>
-              <button className={`mypage-primary${dialogAction === "delete" ? " is-danger" : ""}`} type="button" onClick={confirmAction} disabled={isLoggingOut}>{dialogAction === "logout" ? (isLoggingOut ? "ログアウト中..." : "ログアウト") : "削除する"}</button>
+              <button  
+                className={`mypage-primary${dialogAction === "delete" ? " is-danger" : ""}`}  
+                type="button"
+                onClick={confirmAction}
+                disabled={isLoggingOut || isDeleting}
+              >
+                {dialogAction === "logout"
+                  ? (isLoggingOut ? "ログアウト中..." : "ログアウト")
+                  : (isDeleting ? "削除中..." : "削除する")}
+              </button>
               <button className="mypage-primary is-secondary" type="button" onClick={() => setDialogAction(null)}>キャンセル</button>
             </div>
           </div>
