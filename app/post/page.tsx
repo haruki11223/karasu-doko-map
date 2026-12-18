@@ -1,9 +1,11 @@
 "use client";
 
-import { ChangeEvent, FormEvent, useEffect, useRef, useState } from "react";
+import { ChangeEvent, FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { createPost } from "@/lib/posts";
 import { uploadPhoto } from "@/lib/photos";
+import { getNearestLandmarkLabel } from "./location/landmarks";
+import "./post.css";
 
 function getCurrentLocalDateTime() {
   const now = new Date();
@@ -21,12 +23,12 @@ export default function PostPage() {
   const [photoPreview, setPhotoPreview] = useState("");
   const [photoError, setPhotoError] = useState("");
   const [locationMessage, setLocationMessage] = useState("");
+  const [placeName, setPlaceName] = useState("");
   const [notice, setNotice] = useState("");
   const [noticeIsError, setNoticeIsError] = useState(false);
   const [isLocating, setIsLocating] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [coordinates, setCoordinates] = useState<{ lat: number; lng: number } | null>(null);
-  const placeInput = useRef<HTMLInputElement>(null);
 
   function setObservedDate(daysAgo: number) {
     const date = new Date();
@@ -55,6 +57,23 @@ export default function PostPage() {
   }
 
   useEffect(() => {
+    const timeout = window.setTimeout(() => {
+      const savedLocation = sessionStorage.getItem("postLocation");
+      if (!savedLocation) return;
+      try {
+        const location = JSON.parse(savedLocation) as { place: string; lat: number; lng: number };
+        setPlaceName(location.place);
+        setCoordinates({ lat: location.lat, lng: location.lng });
+        setLocationMessage("地図から場所を選択しました。");
+      } catch {
+        // 不正な一時データは下で削除します。
+      }
+      sessionStorage.removeItem("postLocation");
+    }, 0);
+    return () => window.clearTimeout(timeout);
+  }, []);
+
+  useEffect(() => {
     return () => {
       if (photoPreview) URL.revokeObjectURL(photoPreview);
     };
@@ -77,9 +96,9 @@ export default function PostPage() {
     setPhotoPreview(URL.createObjectURL(selectedFile));
   }
 
-  function fillCurrentLocation() {
+  function useCurrentLocation() {
     if (!navigator.geolocation) {
-      setLocationMessage("このブラウザーでは現在地を取得できません。位置情報を利用できる環境でお試しください。");
+      setLocationMessage("このブラウザーでは現在地を取得できません。");
       return;
     }
 
@@ -87,18 +106,17 @@ export default function PostPage() {
     setLocationMessage("");
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
-        setCoordinates({
-          lat: Number(coords.latitude.toFixed(3)),
-          lng: Number(coords.longitude.toFixed(3)),
-        });
-        if (placeInput.current) {
-          placeInput.current.value = `現在地（${coords.latitude.toFixed(3)}, ${coords.longitude.toFixed(3)}）`;
-        }
-        setLocationMessage("現在地を場所欄に入力しました。必要に応じて場所の名前に書き換えてください。");
+        const lat = Number(coords.latitude.toFixed(3));
+        const lng = Number(coords.longitude.toFixed(3));
+        setCoordinates({ lat, lng });
+        setPlaceName(getNearestLandmarkLabel(coords.latitude, coords.longitude));
+        setLocationMessage("現在地を場所に設定しました。");
         setIsLocating(false);
       },
-      () => {
-        setLocationMessage("現在地を取得できませんでした。ブラウザーの位置情報を許可して、もう一度お試しください。");
+      (error) => {
+        setLocationMessage(error.code === error.PERMISSION_DENIED
+          ? "位置情報が許可されていません。ブラウザーの設定を確認してください。"
+          : "現在地を取得できませんでした。もう一度お試しください。");
         setIsLocating(false);
       },
       { enableHighAccuracy: false, timeout: 10000 },
@@ -111,7 +129,7 @@ export default function PostPage() {
     const selectedCoordinates = coordinates;
 
     if (!selectedCoordinates) {
-      setLocationMessage("投稿する前に「現在地」を押して位置情報を取得してください。");
+              setLocationMessage("投稿する前に、地図から場所を選んでください。");
       setNotice("位置情報を取得してから投稿してください。");
       setNoticeIsError(true);
       return;
@@ -133,7 +151,7 @@ export default function PostPage() {
       await createPost({
         lat: selectedCoordinates.lat,
         lng: selectedCoordinates.lng,
-        place_name: String(formData.get("place") ?? "").trim(),
+        place_name: placeName,
         crow_count: Number(formData.get("crow_count")),
         observed_at: new Date(String(formData.get("observed_at"))).toISOString(),
         note: String(formData.get("note") ?? "").trim(),
@@ -150,6 +168,7 @@ export default function PostPage() {
       setPhoto(null);
       setPhotoPreview("");
       setCoordinates(null);
+      setPlaceName("");
       setLocationMessage("");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "投稿を保存できませんでした。入力内容を確認して、もう一度お試しください。");
@@ -188,13 +207,14 @@ export default function PostPage() {
           <form onSubmit={handleSubmit}>
             <div className="field-group">
               <label htmlFor="place">場所 <span className="required-mark">*</span></label>
-              <div className="location-row">
-                <input ref={placeInput} id="place" name="place" type="text" placeholder="例：金沢城公園 石川門付近" required maxLength={100} />
-                <button className="location-button" type="button" onClick={fillCurrentLocation} disabled={isLocating}>
-                  <span aria-hidden="true">⌖</span>{isLocating ? "取得中…" : "現在地"}
+              <input type="hidden" name="place" value={placeName} />
+              <div className="location-choice-row">
+                <Link className="location-button" href="/post/location">地図から場所を選ぶ</Link>
+                <button className="location-button" type="button" onClick={useCurrentLocation} disabled={isLocating}>
+                  {isLocating ? "取得中…" : "現在地を場所にする"}
                 </button>
               </div>
-              <p className="field-hint">投稿前に「現在地」を押して位置情報を取得してください。場所の名前は入力・編集できます。</p>
+              {placeName && <p className="field-hint">選択中：{placeName}</p>}
               {locationMessage && <p className="inline-message" role="status">{locationMessage}</p>}
             </div>
 
