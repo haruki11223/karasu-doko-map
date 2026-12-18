@@ -133,14 +133,23 @@ export default function MyPage() {
     navigate("profile-edit");
   }
 
-  function saveProfile() {
-    setProfile({
-      name: draftProfile.name.trim() || "未設定",
-      icon: draftProfile.icon.trim() || "未設定",
-      email: draftProfile.email.trim() || "未設定",
+  async function saveProfile() {
+    const name = draftProfile.name.trim() || "未設定";
+    const email = draftProfile.email.trim();
+    const isEmailChanged = email.toLowerCase() !== profile.email.toLowerCase();
+    const { error } = await createClient().auth.updateUser({
+      ...(isEmailChanged ? { email } : {}),
+      data: { name },
     });
+    if (error) {
+      setToast("登録情報を保存できませんでした。入力内容を確認してください。");
+      return;
+    }
+    setProfile((current) => ({ ...current, name }));
     goBack();
-    setToast("登録情報を更新しました");
+    setToast(isEmailChanged
+      ? "名前を更新しました。メールアドレスの変更確認メールを確認してください。"
+      : "名前を更新しました");
   }
 
   function openPost(post: SamplePost) {
@@ -266,7 +275,6 @@ export default function MyPage() {
               <p className="mypage-page-desc">プロフィールと連絡先を編集できます。</p>
               <div className="mypage-card mypage-info-card mypage-edit-form">
                 <label>表示名<input value={draftProfile.name} onChange={(event) => setDraftProfile({ ...draftProfile, name: event.target.value })} /></label>
-                <label>アイコン<input value={draftProfile.icon} onChange={(event) => setDraftProfile({ ...draftProfile, icon: event.target.value })} /></label>
                 <label>メールアドレス<input type="email" value={draftProfile.email} onChange={(event) => setDraftProfile({ ...draftProfile, email: event.target.value })} /></label>
               </div>
               <button className="mypage-primary" type="button" onClick={saveProfile}>変更を保存</button>
