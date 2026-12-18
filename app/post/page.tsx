@@ -2,6 +2,7 @@
 
 import { ChangeEvent, FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { createPost } from "@/lib/posts";
 import { uploadPhoto } from "@/lib/photos";
 import { getNearestLandmarkLabel } from "./location/landmarks";
@@ -14,6 +15,7 @@ function getCurrentLocalDateTime() {
 }
 
 export default function PostPage() {
+  const router = useRouter();
   const [crowCount, setCrowCount] = useState("");
   const [observedAt, setObservedAt] = useState("");
   const [selectedDateShortcut, setSelectedDateShortcut] = useState<number | null>(null);
@@ -158,18 +160,7 @@ export default function PostPage() {
         photo_url: photoUrl,
       });
 
-      setNotice("投稿を保存しました。");
-      form.reset();
-      setCrowCount("");
-      setObservedAt("");
-      setSelectedDateShortcut(null);
-      setSelectedTimeShortcut(null);
-      setNote("");
-      setPhoto(null);
-      setPhotoPreview("");
-      setCoordinates(null);
-      setPlaceName("");
-      setLocationMessage("");
+      router.replace("/");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "投稿を保存できませんでした。入力内容を確認して、もう一度お試しください。");
       setNoticeIsError(true);
@@ -278,7 +269,6 @@ export default function PostPage() {
             </div>
 
             {notice && <p className={`submit-notice${noticeIsError ? " is-error" : ""}`} role={noticeIsError ? "alert" : "status"}>{notice}</p>}
-            {!noticeIsError && notice.startsWith("投稿を保存しました") && <Link className="location-button" href="/">地図に戻る</Link>}
             <button className="submit-button" type="submit" disabled={isSubmitting}>{isSubmitting ? "投稿を保存中…" : "投稿する"} <span aria-hidden="true">→</span></button>
             <p className="privacy-note"><span aria-hidden="true">◇</span> 位置情報は安全のため約100m単位に丸めて記録し、地図に表示します。</p>
           </form>
