@@ -246,12 +246,12 @@ export default function GpsLayer() {
   };
 
   // 画面の下に小さく出す（地図の軌跡を見やすくするため）。
-  // 「目撃情報を投稿」ボタンと同じ位置に重ねる（GPS を閉じるとボタンがまた見える）
+  // 下部ナビゲーションバー（高さ約74px、page.tsx）に隠れないよう、その少し上に置く
   const panelStyle: CSSProperties = {
     position: "absolute",
     left: "12px",
     right: "12px",
-    bottom: "max(20px, env(safe-area-inset-bottom))",
+    bottom: "calc(86px + env(safe-area-inset-bottom))",
     zIndex: 25,
     maxWidth: "720px",
     margin: "0 auto",
